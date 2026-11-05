@@ -113,6 +113,10 @@ quant_methods=(
   "mixed_agg_0.25|--method mixed --input-dir ${calib_dir} --num-inputs ${num_images} --preload-ratio 0.25 --seed ${seed}"
   "mixed_agg_0.50|--method mixed --input-dir ${calib_dir} --num-inputs ${num_images} --preload-ratio 0.5 --seed ${seed}"
   "mixed_agg_0.75|--method mixed --input-dir ${calib_dir} --num-inputs ${num_images} --preload-ratio 0.75 --seed ${seed}"
+  "mixed_agg_depth_1|--method mixed --lambda $lambda --input-dir ${calib_dir} --num-inputs ${num_images} --static-depth 1 --seed ${seed}"
+  "mixed_agg_depth_3|--method mixed --lambda $lambda --input-dir ${calib_dir} --num-inputs ${num_images} --static-depth 3 --seed ${seed}"
+  "mixed_agg_depth_5|--method mixed --lambda $lambda --input-dir ${calib_dir} --num-inputs ${num_images} --static-depth 5 --seed ${seed}"
+  "mixed_agg_depth_13|--method mixed --lambda $lambda --input-dir ${calib_dir} --num-inputs ${num_images} --static-depth 13 --seed ${seed}"
   "calibration|--method calibration --input-dir ${calib_dir} --seed ${seed}"
   "random|--method random --seed ${seed}"
 )
@@ -130,7 +134,7 @@ for method_spec in "${quant_methods[@]}"; do
       echo "*************************$onnx_file*************************"
       filename=$(basename "${onnx_file%.*}")
       out_file="$out_dir/${filename}_${label}.onnx"
-      echo_cmd python $quantize_script "$onnx_file" --output-model "$out_file" $quant_args --perf-out "perf_info_${date_string}_lambda{$lambda}.csv" --lambda $lambda
+      echo_cmd python $quantize_script "$onnx_file" --output-model "$out_file" $quant_args --perf-out "perf_info_${date_string}_lambda${lambda}.csv" --lambda $lambda
     fi
   done
 done
@@ -148,7 +152,7 @@ for onnx_file in "$input_dir"/*.onnx; do
     for method_spec in "${quant_methods[@]}"; do
       IFS='|' read -r label _ <<< "$method_spec"
       quant_file="$out_dir/${filename}_${label}.onnx"
-      echo_cmd python $compare_script "$onnx_file" "$quant_file" --type "$label" --input "$val_dir" -o "quant_results_${date_string}_lambda{$lambda}.csv"
+      echo_cmd python $compare_script "$onnx_file" "$quant_file" --type "$label" --input "$val_dir" -o "quant_results_${date_string}_lambda${lambda}.csv"
     done
     echo
   fi
