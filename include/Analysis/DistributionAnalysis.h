@@ -113,10 +113,11 @@ private:
 
   LogicalResult visitClampOp(stablehlo::ClampOp clampOp);
 
-  /// Propagate distribution for a unary operation that does not change the
-  /// per-tensor distribution of its input but whose per-axis structure we do
-  /// not track (e.g. gather).
-  LogicalResult visitUnaryIdentityOp(Operation *op);
+  LogicalResult visitGather(stablehlo::GatherOp gatherOp);
+
+  LogicalResult visitCompareOp(stablehlo::CompareOp compareOp);
+
+  LogicalResult visitSelectOp(stablehlo::SelectOp selectOp);
 
   LogicalResult visitBroadcastInDim(stablehlo::BroadcastInDimOp broadcastOp);
 
@@ -140,7 +141,15 @@ private:
 
   LogicalResult visitExpOp(stablehlo::ExpOp expOp);
 
+  LogicalResult visitTanhOp(stablehlo::TanhOp tanhOp);
+
+  LogicalResult visitLogisticOp(stablehlo::LogisticOp logisticOp);
+
+  LogicalResult visitSqrtOp(stablehlo::SqrtOp sqrtOp);
+
   LogicalResult visitRsqrtOp(stablehlo::RsqrtOp rsqrtOp);
+
+  LogicalResult visitPowOp(stablehlo::PowOp powOp);
 
   LogicalResult visitConvert(stablehlo::ConvertOp convertOp);
 
