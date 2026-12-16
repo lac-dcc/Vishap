@@ -105,4 +105,24 @@ def SequentializeNestedParallelLoopsPass
   let dependentDialects = ["mlir::scf::SCFDialect"];
 }
 
+def InsertQDQPass : Pass<"insert-qdq", "mlir::func::FuncOp"> {
+  let summary = "Insert quantize/dequantize (QDQ) pairs around every operation";
+  let description = [{
+    Rewrites the function into the QDQ format: operations keep computing in
+    floating point, and every float value flowing between them is quantized.
+    Each operation gets `stablehlo.uniform_dequantize` on its inputs and
+    `stablehlo.uniform_quantize` on its outputs, using `!quant.uniform` types.
+    Float constants become quantized constants. The function signature does
+    not change. Operations nested in regions (e.g. reduce bodies) are left
+    untouched.
+
+    The resulting IR can be fused into quantized operations with
+    `stablehlo-legalize-qdq-to-quantized-op`.
+
+    Quantization parameters are currently fixed (scale 1.0, zero point 0).
+  }];
+  let dependentDialects = ["mlir::stablehlo::StablehloDialect",
+                           "mlir::quant::QuantDialect"];
+}
+
 #endif // VISHAP_TRANSFORMS_PASSES_TD
