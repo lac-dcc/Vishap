@@ -17,22 +17,27 @@ namespace mlir::vishap {
 
 namespace {
 
-// Quantization parameters for a float type.
-// Placeholder: scale 1.0 and zero point 0 for every tensor, until the
-// parameters come from the distribution analysis.
-Type getQuantizedType(FloatType f) {
+/// Returns the signed 8-bit symmetric (zero point 0) quantized type used for a
+/// float type.
+/// FIXME: scale 1.0 and zero point 0 are placeholders for every tensor, until
+/// the parameters come from the distribution analysis.
+Type getS8SymmetricQType(FloatType f) {
   return quant::UniformQuantizedType::get(
       quant::QuantizationFlags::Signed, IntegerType::get(f.getContext(), 8), f,
       /*scale=*/1.0, /*zeroPoint=*/0, /*storageTypeMin=*/-128,
       /*storageTypeMax=*/127);
 }
 
+/// Maps float types (and tensors of floats) to quantized types; other types
+/// are kept. Its materializations are what create the QDQ pairs: a source
+/// materialization (quantized -> float) becomes `uniform_dequantize` and a
+/// target materialization (float -> quantized) becomes `uniform_quantize`.
 class QuantizedTypeConverter : public TypeConverter {
 public:
   QuantizedTypeConverter() {
     addConversion([](Type t) -> Type { return t; });
 
-    addConversion([](FloatType f) -> Type { return getQuantizedType(f); });
+    addConversion([](FloatType f) -> Type { return getS8SymmetricQType(f); });
 
     addConversion([this](RankedTensorType rt) -> Type {
       Type elem = convertType(rt.getElementType());
@@ -41,7 +46,9 @@ public:
       return RankedTensorType::get(rt.getShape(), elem, rt.getEncoding());
     });
 
-    // DQ: quantized -> float
+    // DQ: quantized -> float. `inputs` holds the pieces of a single value, so
+    // it only has more than one element for 1:N type conversions, which this
+    // converter never produces. Each operand gets its own materialization.
     addSourceMaterialization([](OpBuilder &builder, Type resultType,
                                 ValueRange inputs, Location loc) -> Value {
       if (inputs.size() != 1)
@@ -61,7 +68,8 @@ public:
   }
 };
 
-// Float constants turn into quantized constants
+/// Turns float constants into quantized constants: the values are quantized
+/// at compile time and stored as i8, so no Q op is needed in the IR.
 class ConvertConstantOp : public OpConversionPattern<stablehlo::ConstantOp> {
 public:
   ConvertConstantOp(const TypeConverter &typeConverter, MLIRContext *context)
@@ -73,14 +81,15 @@ public:
     auto newType = dyn_cast_or_null<ShapedType>(
         getTypeConverter()->convertType(op.getType()));
     if (!newType || newType == op.getType())
-      return failure(); // not float
+      return failure(); // type has nothing to quantize (e.g. integer)
 
     auto denseAttr = dyn_cast<DenseElementsAttr>(op.getValue());
     if (!denseAttr)
       return failure(); // value not available (e.g. elided); QDQOpPattern
                         // handles it
 
-    // quantize with the parameters stored in the quantized type
+    // FIXME: the scale and zero point come from the placeholder type; they
+    // should come from the quantization parameters of this constant.
     auto qType = cast<quant::UniformQuantizedType>(newType.getElementType());
     quant::UniformQuantizedValueConverter converter(qType);
     DenseElementsAttr storage =
@@ -102,9 +111,10 @@ public:
   }
 };
 
-// Wraps any op with DQ on its inputs and Q on its outputs.
-// created stores what the pattern created, so legality does not convert it
-// again.
+/// Wraps any op with DQ on its inputs and Q on its outputs. The op itself is
+/// copied unchanged and keeps computing in float.
+/// `created` stores what the pattern created, so legality does not convert it
+/// again.
 class QDQOpPattern : public ConversionPattern {
 public:
   QDQOpPattern(const TypeConverter &typeConverter, MLIRContext *context,
@@ -122,15 +132,16 @@ public:
     // 1. Inputs: DQ. Function arguments are still float, so they get a Q first.
     SmallVector<Value> floatOperands;
     for (auto [original, converted] : llvm::zip(op->getOperands(), operands)) {
-      Type floatType = original.getType();
-      Type quantType = converter->convertType(floatType);
-      if (!quantType || quantType == floatType) {
-        floatOperands.push_back(converted); // not float
+      Type originalType = original.getType();
+      Type quantType = converter->convertType(originalType);
+      if (!quantType || quantType == originalType) {
+        // nothing to quantize (e.g. integer operand): keep it as is
+        floatOperands.push_back(converted);
         continue;
       }
 
       Value quantValue = converted;
-      if (converted.getType() == floatType) {
+      if (converted.getType() == originalType) {
         quantValue = converter->materializeTargetConversion(
             rewriter, loc, quantType, converted);
         if (!quantValue)
@@ -138,8 +149,8 @@ public:
         created.insert(quantValue.getDefiningOp());
       }
 
-      Value dq = converter->materializeSourceConversion(rewriter, loc,
-                                                        floatType, quantValue);
+      Value dq = converter->materializeSourceConversion(
+          rewriter, loc, originalType, quantValue);
       if (!dq)
         return failure();
       created.insert(dq.getDefiningOp());

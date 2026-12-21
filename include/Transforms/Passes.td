@@ -119,7 +119,8 @@ def InsertQDQPass : Pass<"insert-qdq", "mlir::func::FuncOp"> {
     The resulting IR can be fused into quantized operations with
     `stablehlo-legalize-qdq-to-quantized-op`.
 
-    Quantization parameters are currently fixed (scale 1.0, zero point 0).
+    FIXME: quantization parameters are currently fixed (scale 1.0,
+    zero point 0).
   }];
   let dependentDialects = ["mlir::stablehlo::StablehloDialect",
                            "mlir::quant::QuantDialect"];
