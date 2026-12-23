@@ -28,8 +28,8 @@ Type getS8SymmetricQType(FloatType f) {
       /*storageTypeMax=*/127);
 }
 
-/// Maps float types (and tensors of floats) to quantized types; other types
-/// are kept. Its materializations are what create the QDQ pairs: a source
+/// Maps f32 types (and tensors of f32) to quantized types; other types are
+/// kept. Its materializations are what create the QDQ pairs: a source
 /// materialization (quantized -> float) becomes `uniform_dequantize` and a
 /// target materialization (float -> quantized) becomes `uniform_quantize`.
 class QuantizedTypeConverter : public TypeConverter {
@@ -37,7 +37,10 @@ public:
   QuantizedTypeConverter() {
     addConversion([](Type t) -> Type { return t; });
 
-    addConversion([](FloatType f) -> Type { return getS8SymmetricQType(f); });
+    // Only f32 is quantized: StableHLO's quantization passes only accept f32 as
+    // the expressed type. Other floats (e.g. f64) fall into the conversion
+    // above and are kept as they are.
+    addConversion([](Float32Type f) -> Type { return getS8SymmetricQType(f); });
 
     addConversion([this](RankedTensorType rt) -> Type {
       Type elem = convertType(rt.getElementType());

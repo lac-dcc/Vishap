@@ -109,7 +109,7 @@ def InsertQDQPass : Pass<"insert-qdq", "mlir::func::FuncOp"> {
   let summary = "Insert quantize/dequantize (QDQ) pairs around every operation";
   let description = [{
     Rewrites the function into the QDQ format: operations keep computing in
-    floating point, and every float value flowing between them is quantized.
+    floating point, and every f32 value flowing between them is quantized.
     Each operation gets `stablehlo.uniform_dequantize` on its inputs and
     `stablehlo.uniform_quantize` on its outputs, using `!quant.uniform` types.
     Float constants become quantized constants. The function signature does

@@ -42,3 +42,19 @@ func.func @main(%x: tensor<4xf32>) -> tensor<f32> {
   %2 = stablehlo.reduce(%1 init: %init) applies stablehlo.add across dimensions = [0] : (tensor<4xf32>, tensor<f32>) -> tensor<f32>
   return %2 : tensor<f32>
 }
+
+// Only f32 is quantized: the f64 argument gets no Q/DQ and goes straight
+// into the convert; the f32 result of the convert is quantized.
+
+// CHECK-LABEL: func.func @f64_not_quantized
+// CHECK-SAME:    (%[[X:.*]]: tensor<1xf64>) -> tensor<1xf32>
+// CHECK-NOT:     !quant.uniform<i8:f64
+// CHECK:         %[[CVT:.*]] = stablehlo.convert %[[X]] : (tensor<1xf64>) -> tensor<1xf32>
+// CHECK:         %[[CVT_Q:.*]] = stablehlo.uniform_quantize %[[CVT]] : (tensor<1xf32>) -> tensor<1x!quant.uniform<i8:f32, 1.000000e+00>>
+// CHECK:         %[[CVT_DQ:.*]] = stablehlo.uniform_dequantize %[[CVT_Q]]
+// CHECK:         return %[[CVT_DQ]] : tensor<1xf32>
+
+func.func @f64_not_quantized(%x: tensor<1xf64>) -> tensor<1xf32> {
+  %0 = stablehlo.convert %x : (tensor<1xf64>) -> tensor<1xf32>
+  return %0 : tensor<1xf32>
+}
